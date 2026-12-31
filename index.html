@@ -1,13 +1,13 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Print Shop</title><style>
 body{margin:0;font-family:system-ui;background:linear-gradient(165deg,#111a2b,#070c15) fixed;color:#f6f8fb;min-height:100vh}main{max-width:420px;margin:auto;padding:24px}
-.c{background:#ffffff12;border:1px solid #ffffff22;border-radius:18px;padding:20px}input,textarea,button{box-sizing:border-box;width:100%;margin:8px 0;padding:14px;border-radius:12px;border:1px solid #ffffff33;background:#ffffff0d;color:inherit;font:inherit}
-button{background:#3b82f6;border:0;font-weight:700}#msg{text-align:center}small{color:#c3cadb}@media print{body{background:#fff;color:#000;text-align:center}}</style></head><body><main><div class="c" id="app">Loading…</div></main>
+.c{background:#ffffff12;border:1px solid #ffffff22;border-radius:18px;padding:20px}input,textarea,button,select{box-sizing:border-box;width:100%;margin:8px 0;padding:14px;border-radius:12px;border:1px solid #ffffff33;background:#ffffff0d;color:inherit;font:inherit}
+option{color:#000}button{background:#3b82f6;border:0;font-weight:700}#msg{text-align:center}small{color:#c3cadb}@media print{body{background:#fff;color:#000;text-align:center}}</style></head><body><main><div class="c" id="app">Loading…</div></main>
 <script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const $=i=>document.getElementById(i),q=new URLSearchParams(location.search),shop=q.get('shop'),hash=new URLSearchParams(location.hash.slice(1));
-const api=(p,o={},t)=>fetch(CFG.url+p,{...o,headers:{apikey:CFG.key,Authorization:'Bearer '+(t||CFG.key),...o.headers}}).then(r=>{if(!r.ok)throw Error(r.status);return r});
+const api=(p,o={},t)=>fetch(CFG.url+p,{...o,headers:{apikey:CFG.key,Authorization:'Bearer '+(t||CFG.key),...o.headers}}).then(r=>{if(!r.ok)return r.text().then(t=>{throw Error(r.status+' '+t)});return r});
 const jpg=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.8));
 function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);return c}
 async function pages(f){
@@ -15,20 +15,25 @@ async function pages(f){
   const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise,out=[];if(d.numPages>25)throw Error('max');
   for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),s=p.getViewport({scale:1600/Math.max(v.width,v.height)}),c=canvas(s.width,s.height);await p.render({canvasContext:c.getContext('2d'),viewport:s}).promise;out.push(await jpg(c))}return out}
  const m=await createImageBitmap(f),k=Math.min(1,1800/Math.max(m.width,m.height)),c=canvas(m.width*k,m.height*k);c.getContext('2d').drawImage(m,0,0,c.width,c.height);return[await jpg(c)]}
+let S;const opt=()=>({copies:Math.min(50,Math.max(1,+$('cp').value||1)),color:$('cl').value==='1',n:+$('nu').value});
+const price=()=>{const o=opt(),p=$('mode').value==='id'?1:Math.max(1,$('f').files.length);$('pr').textContent='Andaza: Rs '+Math.ceil(p/o.n)*o.copies*(o.color?S.color:S.bw)+' (PDF ke pages dukaan par gine jayenge)'};
+async function idCard(fs){const c=canvas(1240,1754);for(let i=0;i<fs.length;i++){const m=await createImageBitmap(fs[i]);c.getContext('2d').drawImage(m,367,150+i*400,506,319)}return[await jpg(c)]}
+async function track(id){const s=await(await api('/rest/v1/rpc/job_status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({j:id})})).json();
+ $('st').textContent={new:'📥 Document mil gaya',printing:'🖨️ Print ho raha hai',done:'✅ Tayyar hai, counter se le lein'}[s]||'Order hata diya gaya';if(s==='new'||s==='printing')setTimeout(()=>track(id),5000)}
 async function send(){
  const fs=[...$('f').files];if(!fs.length)return $('msg').textContent='Pehle file chunein';
  $('go').disabled=true;$('msg').textContent='Bhej rahe hain…';
- try{let all=[];for(const f of fs)all.push(...await pages(f));if(all.length>25)throw Error('max');
+ try{let all=[];if($('mode').value==='id'){if(fs.length!==2||fs.some(f=>!f.type.startsWith('image/')))throw Error('id');all=await idCard(fs)}else for(const f of fs)all.push(...await pages(f));if(all.length>25)throw Error('max');
   const id=crypto.randomUUID(),code=id.slice(0,4).toUpperCase(),files=[];
   for(let i=0;i<all.length;i++){const p=`${shop}/${id}/${i}.jpg`;await api('/storage/v1/object/docs/'+p,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:all[i]});files.push(p)}
-  await api('/rest/v1/jobs',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({id,shop,code,files,name:$('n').value,note:$('t').value})});
-  $('app').innerHTML=`<h2>✅ Bhej diya</h2><p>Aap ka code</p><h1>${code}</h1><p>Counter par ye code batayein.</p><button onclick="location.reload()">Aur bhejein</button>`;
- }catch(e){$('go').disabled=false;$('msg').textContent=e.message==='max'?'Zyada se zyada 25 pages':'Nahi gaya. Internet check karein; sirf PDF ya photo bhejein.'}}
+  await api('/rest/v1/jobs',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({id,shop,code,files,opts:opt(),name:$('n').value,note:$('t').value})});
+  $('app').innerHTML=`<h2>✅ Bhej diya</h2><p>Aap ka code</p><h1>${code}</h1><p>Counter par ye code batayein.</p><h3 id="st"></h3><button onclick="location.reload()">Aur bhejein</button>`;track(id).catch(()=>{});
+ }catch(e){$('go').disabled=false;$('msg').textContent=e.message==='max'?'Zyada se zyada 25 pages':e.message==='id'?'ID card ke liye 2 photos chunein: aage aur peeche':'Nahi gaya: '+e.message}}
 async function newPass(){try{await api('/auth/v1/user',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('p').value})},hash.get('access_token'));$('app').textContent='Password badal gaya. Ab app mein login karein.'}catch(e){$('msg').textContent='Nahi hua. Kam az kam 6 huroof, ya naya reset email mangwayein.'}}
 (async()=>{
  if(hash.get('type')==='recovery')return $('app').innerHTML='<h2>Naya password</h2><input id="p" type="password"><button onclick="newPass()">Save</button><p id="msg"></p>';
- try{const s=(await(await api('/rest/v1/shops?select=name&id=eq.'+encodeURIComponent(shop))).json())[0];if(!s)throw 0;
+ try{const s=(await(await api('/rest/v1/shops?select=name,bw,color&id=eq.'+encodeURIComponent(shop))).json())[0];if(!s)throw 0;S=s;
   if(q.get('poster')){$('app').innerHTML='<h1 id="h"></h1><p>1. QR scan karein<br>2. Document upload karein<br>3. Code counter par batayein</p><div id="qr" style="background:#fff;padding:16px;display:inline-block"></div><button onclick="print()">Poster print</button>';new QRCode($('qr'),location.href.split('?')[0]+'?shop='+shop)}
-  else $('app').innerHTML='<h2 id="h"></h2><small>Print ke baad aap ki file delete kar di jati hai.</small><input id="f" type="file" accept="image/*,application/pdf" multiple><input id="n" placeholder="Aap ka naam" maxlength="50"><textarea id="t" placeholder="Note: 2 copy, color…" maxlength="250"></textarea><button id="go" onclick="send()">Document bhejein</button><p id="msg"></p>';
-  $('h').textContent=s.name}catch(e){$('app').textContent='Dukaan nahi mili. QR dobara scan karein.'}})();
+  else $('app').innerHTML='<h2 id="h"></h2><small>Print ke baad aap ki file delete kar di jati hai.</small><select id="mode" onchange="price()"><option value="doc">Document / Photo / Scan</option><option value="id">ID card copy (aage + peeche)</option></select><input onchange="price()" id="f" type="file" accept="image/*,application/pdf" multiple><input id="n" placeholder="Aap ka naam" maxlength="50"><textarea id="t" placeholder="Note: 2 copy, color…" maxlength="250"></textarea><select id="cl" onchange="price()"><option value="0">Black &amp; White</option><option value="1">Color</option></select><input id="cp" type="number" min="1" max="50" value="1" oninput="price()" aria-label="Copies"><select id="nu" onchange="price()"><option value="1">1 page har sheet</option><option value="2">2 pages har sheet</option><option value="4">4 pages har sheet</option></select><p id="pr"></p><button id="go" onclick="send()">Document bhejein</button><p id="msg"></p>';
+  $('h').textContent=s.name;if($('pr'))price()}catch(e){$('app').textContent='Dukaan nahi mili. QR dobara scan karein.'}})();
 </script></body></html>
