@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Naya password</title><style>body{font-family:system-ui;background:#0f766e;margin:0;padding:24px}main{max-width:380px;margin:8vh auto;background:#fff;color:#102a2a;padding:24px;border-radius:20px}input,button{box-sizing:border-box;width:100%;padding:14px;margin:8px 0;border-radius:12px;border:1px solid #cbd5d1;font:inherit}button{background:#f59e0b;border:0;font-weight:700}</style></head><body><main><h2>🔒 Naya password</h2><input id="a" type="password" placeholder="Naya password"><input id="b" type="password" placeholder="Confirm password"><button id="s">Save</button><p id="m"></p></main><script src="config.js"></script><script>
+const t=new URLSearchParams(location.hash.slice(1)).get('access_token'),$=i=>document.getElementById(i);
+if(!t)$('m').textContent='Link purana ya ghalat hai. App se "Password bhool gaye" dobara dabayein.';
+$('s').onclick=async()=>{const p=$('a').value;if(!t)return;if(p.length<6||p!==$('b').value)return $('m').textContent='Dono password same hon, kam az kam 6 huroof.';
+const r=await fetch(CFG.url+'/auth/v1/user',{method:'PUT',headers:{apikey:CFG.key,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({password:p})}).catch(()=>0);
+$('m').textContent=r&&r.ok?'✅ Password badal gaya. Ab app mein login karein.':'Nahi hua. Naya reset email mangwayein.'};
+</script></body></html>
